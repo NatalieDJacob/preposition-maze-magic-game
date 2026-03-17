@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hogwarts Grammar Maze Adventure</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+            color: #fff;
+            margin: 0;
+            padding: 20px;
+            overflow: hidden;
+            image-rendering: pixelated;
+        }
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><pattern id="stars" patternUnits="userSpaceOnUse" width="20" height="20"><circle cx="10" cy="10" r="1" fill="%23ffd700" opacity="0.8"/></pattern></defs><rect width="100" height="100" fill="url(%23stars)"/></svg>');
+        }
+        #startScreen, #gameScreen, #endScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        input, button, select {
+            padding: 15px;
+            margin: 10px;
+            font-size: 18px;
+            border: 2px solid #ffd700;
+            border-radius: 10px;
+            background: #2a2a4a;
+            color: #fff;
+        }
+        button {
+            cursor: pointer;
+            background: linear-gradient(45deg, #ffd700, #ffed4e);
+            color: #333;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        button:hover {
+            transform: scale(1.05);
+        }
+        .avatar-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 15px;
+            max-width: 800px;
+        }
+        .avatar {
+            width: 100px;
+            height: 100px;
+            border: 3px solid transparent;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s;
+            background-size: cover;
+            position: relative;
+        }
+        .avatar:hover, .avatar.selected {
+            border-color: #ffd700;
+            box-shadow: 0 0 20px #ffd700;
+        }
+        #gameCanvas {
+            width: 100%;
+            height: 100%;
+            border: 2px solid #ffd700;
+            image-rendering: pixelated;
+        }
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 5;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #ffd700;
+        }
+        #questionPanel {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            padding: 30px;
+            border-radius: 20px;
+            border: 3px solid #ffd700;
+            text-align: center;
+            z-index: 20;
+            max-width: 600px;
+            display: none;
+        }
+        .option {
+            display: block;
+            width: 100%;
+            margin: 10px 0;
+            padding: 15px;
+            background: #4a4a6a;
+            cursor: pointer;
+            border-radius: 10px;
+            transition: background 0.2s;
+        }
+        .option:hover {
+            background: #ffd700;
+            color: #333;
+        }
+        .lives { color: #ff4444; font-size: 24px; }
+        .elixir { color: #44ff44; font-size: 24px; }
+        .tokens { color: #ffd700; font-size: 24px; }
+        .petrified {
+            filter: grayscale(100%) brightness(0.3);
+            animation: shake 0.5s infinite;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        h1, h2 { color: #ffd700; text-shadow: 2px 2px 4px #000; }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <!-- Start Screen -->
+        <div id="startScreen">
+            <h1>🪄 Hogwarts Grammar Maze Adventure 🪄</h1>
+            <p>Enter your name to begin your journey through the maze!</p>
+            <input type="text" id="playerName" placeholder="Your Wizard/Witch Name" maxlength="20">
+            <p>Choose your avatar:</p>
+            <div class="avatar-grid" id="avatarGrid"></div>
+            <button onclick="startGame()" style="display:none;" id="startBtn">✨ Begin Journey ✨</button>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="gameScreen" style="display:none;">
+            <canvas id="gameCanvas"></canvas>
+            <div id="ui">
+                <div>Name: <span id="uiName"></span></div>
+                <div class="lives">❤️ Lives: <span id="uiLives">3</span></div>
+                <div class="elixir">🧪 Elixir: <span id="uiElixir">0</span></div>
+                <div class="tokens">⭐ Tokens: <span id="uiTokens">0</span> | Score: <span id="uiScore">0</span></div>
+            </div>
+        </div>
+
+        <!-- Question Panel -->
+        <div id="questionPanel">
+            <h2 id="questionText"></h2>
+            <div id="options"></div>
+            <div id="feedback" style="margin-top:20px; font-size:24px;"></div>
+            <button id="nextBtn" onclick="nextQuestion()" style="display:none; margin-top:20px;">Next Challenge ➡️</button>
+        </div>
+
+        <!-- End Screen -->
+        <div id="endScreen" style="display:none;">
+            <h1>🎉 Welcome to Hogwarts Station! 🎉</h1>
+            <p>You made it home for summer holidays! 🌞🚂</p>
+            <div id="finalScoreboard"></div>
+            <button onclick="restartGame()">Play Again 🪄</button>
+        </div>
+    </div>
+
+    <script>
+        // Game Data
+        const avatars = [
+            {name: 'Purple Wizard', style: 'background: linear-gradient(purple, indigo); clip-path: polygon(50% 0%, 0% 100%, 100% 100%);'},
+            {name: 'Green Wizard', style: 'background: linear-gradient(green, darkgreen); clip-path: polygon(50% 0%, 0% 100%, 100% 100%);'},
+            {name: 'Crimson Wizard', style: 'background: linear-gradient(crimson, darkred); clip-path: polygon(50% 0%, 0% 100%, 100% 100%);'},
+            {name: 'Blue Specs Wizard', style: 'background: linear-gradient(blue, navy); clip-path: polygon(50% 0%, 0% 100%, 100% 100%); position:relative;'},
+            {name: 'Dark Hair Witch', style: 'background: linear-gradient(purple, indigo); clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);'},
+            {name: 'Sassy Short Witch', style: 'background: linear-gradient(purple, magenta); clip-path: polygon(30% 0%, 70% 0%, 90% 60%, 70% 100%, 30% 100%, 10% 60%);'},
+            {name: 'Blonde Witch', style: 'background: linear-gradient(crimson, orange); clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);'},
+            {name: 'Hazel Witch', style: 'background: linear-gradient(green, olive); clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);'},
+            {name: 'Auburn Witch', style: 'background: linear-gradient(blue, teal); clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);'},
+            {name: 'Silver Pixie Witch', style: 'background: linear-gradient(crimson, pink); clip-path: polygon(40% 0%, 60% 0%, 80% 70%, 60% 100%, 40% 100%, 20% 70%);'}
+        ];
+
+        const questions = [
+            {q: "Jimmy was walking _____ the post office when he bumped into me.", opts: ["A. towards", "B. along", "C. across", "D. against"], ans: 0},
+            {q: "Try to see ____ far as possible. What do you notice?", opts: ["A. for", "B. from", "C. as", "D. through"], ans: 2},
+            {q: "Nora is just ____ her mother. Both are kind and compassionate.", opts: ["A. similar", "B. with", "C. after", "D. like"], ans: 3},
+            {q: "Don't rely too much ______ tuition. You must improve on your own.", opts: ["A. in", "B. on", "C. from", "D. with"], ans: 1},
+            {q: "Never dash _____ the road. Look left and right first.", opts: ["A. over", "B. across", "C. into", "D. towards"], ans: 1},
+            {q: "Although he is rebellious, Peter is not ______ the establishment.", opts: ["A. for", "B. with", "C. against", "D. to"], ans: 2},
+            {q: "You can share the reward ______ the two of you.", opts: ["A. between", "B. among", "C. with", "D. by"], ans: 0},
+            {q: "The wall has just been painted. Don't lean ______ it.", opts: ["A. towards", "B. against", "C. over", "D. through"], ans: 1},
+            {q: "The workers managed to complete their work _____ one day.", opts: ["A. beyond", "B. on", "C. within", "D. for"], ans: 2},
+            {q: "____ the conference, Harry sneaked out to have a drink.", opts: ["A. Within", "B. Through", "C. Against", "D. During"], ans: 3},
+            {q: "The train often does not arrive _____ time.", opts: ["A. in", "B. on", "C. with", "D. by"], ans: 1},
+            {q: "Shayne rushed home just ______ time to say goodbye to his father.", opts: ["A. in", "B. on", "C. at", "D. over"], ans: 0},
+            {q: "Tell the maid to clean the car ____ a wet cloth.", opts: ["A. by", "B. from", "C. with", "D. on"], ans: 2},
+            {q: "Are you going ______ the public library today?", opts: ["A. towards", "B. to", "C. over", "D. through"], ans: 1},
+            {q: "After losing all his money, Mat seemed to be ____ a daze.", opts: ["A. on", "B. over", "C. in", "D. with"], ans: 2}
+        ];
+
+        // Game State
+        let gameState = {
+            playerName: '',
+            avatarIndex: -1,
+            lives: 3,
+            elixir: 0,
+            tokens: 0,
+            score: 0,
+            currentQuestion: 0,
+            attempts: 0,
+            mazeProgress: 0,
+            gameOver: false,
+            petrifiedTime: 0
+        };
+
+        let canvas, ctx, playerX, playerY;
+        let obstacles = [], tokens = [], wizards = [];
+        let keys = {};
+
+        // Initialize
+        window.onload = function() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            setupAvatars();
+            generateMaze();
+            window.requestAnimationFrame(gameLoop);
+        };
+
+        function setupAvatars() {
+            const grid = document.getElementById('avatarGrid');
+            avatars.forEach((avatar, i) => {
+                const div = document.createElement('div');
+                div.className = 'avatar';
+                div.style = avatar.style + '; position: relative;';
+                div.innerHTML = `<div style="position:absolute;top:10%;left:50%;transform:translateX(-50%);font-size:12px;color:#fff;">👓</div>`; // Specs for some
+                if (i === 3) div.innerHTML += `<div style="position:absolute;top:15%;left:20%;width:60%;height:10%;background:#fff;border-radius:50%;"></div>`;
+                div.onclick = () => selectAvatar(i);
+                grid.appendChild(div);
+            });
+        }
+
+        function selectAvatar(index) {
+            document.querySelectorAll('.avatar').forEach((el, i) => {
+                el.classList.toggle('selected', i === index);
+            });
+            gameState.avatarIndex = index;
+            document.getElementById('startBtn').style.display = 'block';
+        }
+
+        function startGame() {
+            gameState.playerName = document.getElementById('playerName').value || 'Wizard';
+            document.getElementById('uiName').textContent = gameState.playerName;
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameScreen').style.display = 'block';
+            playerX = 50;
+            playerY = canvas.height - 100;
+            updateUI();
+        }
+
+        function generateMaze() {
+            // Simple maze generation with obstacles, tokens, wizards
+            for (let i = 0; i < 15; i++) {
+                obstacles.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height*0.7, type: 'wall'});
+                if (Math.random() > 0.7) tokens.push({x: Math.random()*canvas.width, y: Math.random()*canvas.height*0.7, collected: false});
+                if (i % 3 === 0) wizards.push({x: (i+1)*canvas.width/5, y: 200 + Math.sin(i)*50, active: false});
+            }
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw maze background (Hogwarts style)
+            ctx.fillStyle = '#2d1b69';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            // Maze walls
+            ctx.strokeStyle = '#8b4513';
+            ctx.lineWidth = 20;
+            for (let i = 0; i < 20; i++) {
+                ctx.beginPath();
+                ctx.moveTo(Math.sin(i)*100 + canvas.width/2, i*40);
+                ctx.lineTo(Math.cos(i)*100 + canvas.width/2 + 200, i*40 + 100);
+                ctx.stroke();
+            }
+
+            // Update player
+            updatePlayer();
+            drawPlayer();
+
+            // Draw & update collectibles
+            updateTokens();
+            drawTokens();
+
+            // Update wizards/obstacles
+            updateWizards();
+            drawWizards();
+
+            // Progress check
+            if (gameState.mazeProgress >= 14 && !gameState.gameOver) {
+                endGame();
+            }
+
+            if (!gameState.gameOver && gameState.petrifiedTime <= 0) {
+                window.requestAnimationFrame(gameLoop);
+            } else if (gameState.petrifiedTime > 0) {
+                gameState.petrifiedTime--;
+                document.body.classList.add('petrified');
+                setTimeout(() => document.body.classList.remove('petrified'), 500);
+                window.requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function updatePlayer() {
+            if (keys['ArrowLeft'] && playerX > 0) playerX -= 3;
+            if (keys['ArrowRight'] && playerX < canvas.width - 50) playerX += 3;
+            if (keys['ArrowUp'] && playerY > 0) playerY -= 3;
+            if (keys['ArrowDown'] && playerY < canvas.height - 50) playerY += 3;
+
+            // Progress
+            gameState.mazeProgress = Math.min(playerX / (canvas.width / 15), 14);
+        }
+
+        function drawPlayer() {
+            const avatar = avatars[gameState.avatarIndex];
+            ctx.fillStyle = avatar ? avatar.style.match(/gradient\(([^)]+)\)/)[1] : '#ffd700';
+            ctx.beginPath();
+            ctx.arc(playerX + 25, playerY + 25, 25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            // Wand
+            ctx.strokeStyle = '#ffd700';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(playerX + 40, playerY + 20);
+            ctx.lineTo(playerX + 50, playerY + 10);
+            ctx.stroke();
+        }
+
+        function updateTokens() {
+            tokens.forEach((token, i) => {
+                if (!token.collected && Math.hypot(playerX + 25 - token.x, playerY + 25 - token.y) < 40) {
+                    token.collected = true;
+                    gameState.tokens++;
+                    gameState.score += 10;
+                    updateUI();
+                }
+            });
+        }
+
+        function drawTokens() {
+            tokens.forEach(token => {
+                if (!token.collected) {
+                    ctx.fillStyle = '#ffd700';
+                    ctx.beginPath();
+                    ctx.arc(token.x, token.y, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '12px Arial';
+                    ctx.fillText('⭐', token.x - 6, token.y + 4);
+                }
+            });
+        }
+
+        function updateWizards() {
+            wizards.forEach((wiz, i) => {
+                if (Math.abs(playerX + 25 - wiz.x) < 60 && Math.abs(playerY + 25 - wiz.y) < 60 && !wiz.active) {
+                    wiz.active = true;
+                    showQuestion(i);
+                }
+            });
+        }
+
+        function drawWizards() {
+            wizards.forEach(wiz => {
+                if (wiz.active) {
+                    ctx.fillStyle = Math.random() > 0.5 ? '#8b0000' : '#4b0082';
+                    ctx.beginPath();
+                    ctx.arc(wiz.x, wiz.y, 30, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Wand shot
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.lineWidth = 5;
+                    ctx.beginPath();
+                    ctx.moveTo(wiz.x, wiz.y);
+                    ctx.lineTo(playerX + 25, playerY + 25);
+                    ctx.stroke();
+                    ctx.fillStyle = '#ff4444';
+                    ctx.font = '24px Arial';
+                    ctx.fillText('🧙‍♂️', wiz.x - 12, wiz.y + 8);
+                }
+            });
+        }
+
+        function showQuestion(wizIndex) {
+            gameState.currentQuestion = wizIndex;
+            document.getElementById('questionText').textContent = questions[gameState.currentQuestion].q;
+            const optsDiv = document.getElementById('options');
+            optsDiv.innerHTML = '';
+            questions[gameState.currentQuestion].opts.forEach((opt, i) => {
+                const btn = document.createElement('div');
+                btn.className = 'option';
+                btn.textContent = opt;
+                btn.onclick = () => selectAnswer(i);
+                optsDiv.appendChild(btn);
+            });
+            document.getElementById('questionPanel').style.display = 'block';
+            gameState.attempts = 0;
+        }
+
+        function selectAnswer(selected) {
+            const correct = questions[gameState.currentQuestion].ans;
+            gameState.attempts++;
+            const panel = document.getElementById('questionPanel');
+            const feedback = document.getElementById('feedback');
+
+            if (selected === correct) {
+                feedback.innerHTML = '✨ Correct! +20 points 🪄';
+                feedback.style.color = '#44ff44';
+                gameState.score += 20;
+                wizards[gameState.currentQuestion].active = false;
+                if (Math.random() > 0.5) {
+                    gameState.elixir++;
+                    feedback.innerHTML += ' +1 Elixir!';
+                }
+                gameState.mazeProgress++;
+            } else {
+                if (gameState.attempts === 1) {
+                    feedback.innerHTML = '❌ Wrong! Lose 1 life ⚡';
+                    gameState.lives--;
+                } else if (gameState.attempts === 2) {
+                    if (gameState.elixir > 0) {
+                        feedback.innerHTML = '🧪 Used Elixir! Safe! 💪';
+                        gameState.elixir--;
+                    } else {
+                        feedback.innerHTML = '❌ Wrong again! Lose another life ⚡';
+                        gameState.lives--;
+                    }
+                } else {
+                    feedback.innerHTML = '🗿 Petrified! Correct answer: ' + questions[gameState.currentQuestion].opts[correct];
+                    feedback.style.color = '#888';
+                    gameState.petrifiedTime = 300; // ~5s at 60fps
+                }
+                feedback.style.color = '#ff4444';
+            }
+
+            updateUI();
+            document.querySelectorAll('.option').forEach((opt, i) => {
+                opt.style.background = i === correct ? '#44ff44' : (i === selected ? '#ff4444' : '#4a4a6a');
+                opt.onclick = null;
+            });
+
+            document.getElementById('nextBtn').style.display = 'block';
+            if (gameState.lives <= 0) {
+                gameState.gameOver = true;
+                setTimeout(endGame, 2000);
+            }
+        }
+
+        function nextQuestion() {
+            document.getElementById('questionPanel').style.display = 'none';
+            document.getElementById('nextBtn').style.display = 'none';
+        }
+
+        function endGame() {
+            document.getElementById('gameScreen').style.display = 'none';
+            document.getElementById('endScreen').style.display = 'flex';
+            const scoreboard = `
+                <div style="background:rgba(255,255,0,0.2); padding:20px; border-radius:10px; margin:20px;">
+                    <h2>${gameState.playerName}'s Adventure Complete!</h2>
+                    <p><strong>Score:</strong> ${gameState.score} points</p>
+                    <p><strong>Golden Tokens:</strong> ${gameState.tokens}</p>
+                    <p><strong>Lives Remaining:</strong> ${gameState.lives}</p>
+                    <p><strong>Elixir Used:</strong> ${5 - gameState.elixir} (Started with 0)</p>
+                    <p>Total: ${gameState.score + gameState.tokens * 5} ✨</p>
+                </div>
+            `;
+            document.getElementById('finalScoreboard').innerHTML = scoreboard;
+        }
+
+        function updateUI() {
+            document.getElementById('uiLives').textContent = gameState.lives;
+            document.getElementById('uiElixir').textContent = gameState.elixir;
+            document.getElementById('uiTokens').textContent = gameState.tokens;
+            document.getElementById('uiScore').textContent = gameState.score;
+        }
+
+        function restartGame() {
+            gameState = {
+                playerName: gameState.playerName,
+                avatarIndex: gameState.avatarIndex,
+                lives: 3,
+                elixir: 0,
+                tokens: 0,
+                score: 0,
+                currentQuestion: 0,
+                attempts: 0,
+                mazeProgress: 0,
+                gameOver: false,
+                petrifiedTime: 0
+            };
+            document.getElementById('endScreen').style.display = 'none';
+            document.getElementById('gameScreen').style.display = 'block';
+            playerX = 50;
+            playerY = canvas.height - 100;
+            wizards.forEach(w => w.active = false);
+            tokens.forEach(t => t.collected = false);
+            updateUI();
+            window.requestAnimationFrame(gameLoop);
+        }
+
+        // Controls
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        // Resize
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+</html>
